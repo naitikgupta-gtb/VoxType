@@ -1,0 +1,9 @@
+{
+  "app_name": "Voxtype",
+  "app_name_lower": "voxtype",
+  "bundle_id": "dev.voxtype.app",
+  "reverse_domain": "dev.voxtype",
+  "domain": "voxtype.app",
+  "repo_url": "https://github.com/voxtype/voxtype",
+  "author": "Voxtype Contributors"
+}

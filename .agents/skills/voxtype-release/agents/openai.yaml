@@ -1,0 +1,4 @@
+interface:
+  display_name: "Voxtype Release"
+  short_description: "Prepare and publish Voxtype semver releases."
+  default_prompt: "Prepare a new Voxtype release."

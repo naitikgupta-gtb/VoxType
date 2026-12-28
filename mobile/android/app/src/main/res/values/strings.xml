@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voxtype</string>
+    <string name="tagline">Talk. It types.</string>
+    <string name="voice_key">Voxtype Voice Key</string>
+    <string name="voice_key_setup">Set up the voice key</string>
+    <string name="voice_key_state_on">Voice key is on — switch keyboards on any app to see it</string>
+    <string name="voice_key_state_off">Voice key is off — enable “Voxtype Voice Key” in keyboard settings</string>
+    <string name="voice_key_ready">Hold the ember key, talk, let go. Text lands in whatever you were typing.</string>
+    <string name="voice_key_hold">Hold to talk</string>
+    <string name="voice_key_release">Release to type…</string>
+    <string name="voice_key_switch">Switch</string>
+    <string name="voice_key_need_key">Paste your API key in the Voxtype app first</string>
+    <string name="voice_key_need_mic">Open the Voxtype app once and allow the microphone</string>
+    <string name="ready">Ready</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="listening">Listening…</string>
+    <string name="transcribing">Transcribing…</string>
+    <string name="done">Done</string>
+    <string name="failed">Transcription failed</string>
+    <string name="copy">Copy transcript</string>
+    <string name="missing_key">Paste your API key first</string>
+    <string name="nothing_to_copy">Nothing to copy yet</string>
+    <string name="copied">Copied</string>
+    <string name="missing_permission">Microphone permission is required</string>
+</resources>

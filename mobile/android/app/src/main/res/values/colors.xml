@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Voxtype ember palette: warm paper, roast ink, ember accent. -->
+    <color name="paper">#FBF1E5</color>
+    <color name="card">#FFFBF2</color>
+    <color name="line">#E7D5B8</color>
+    <color name="ink">#382519</color>
+    <color name="soft">#8A6F57</color>
+    <color name="ember">#D9480F</color>
+    <color name="ember_deep">#A8390B</color>
+    <color name="ember_soft">#FCE4D2</color>
+    <color name="cream">#FFF7EA</color>
+</resources>

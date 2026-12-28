@@ -1,0 +1,8 @@
+build/
+.DS_Store
+*.swp
+.env
+.build
+website/Voxtype.dmg
+website/Voxtype-Windows.exe
+website/voxtype-linux.deb
