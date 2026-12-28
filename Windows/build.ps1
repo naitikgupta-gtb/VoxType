@@ -2,7 +2,9 @@ param(
     [string]$Python = "python",
     [string]$DistPath = (Join-Path $PSScriptRoot "dist"),
     [string]$WorkPath = (Join-Path $PSScriptRoot "build"),
-    [switch]$SelfTest
+    [switch]$SelfTest,
+    # Use the interpreter given in -Python as-is (no venv, no installs).
+    [switch]$SkipVenv
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,6 +12,24 @@ $repository = Split-Path -Parent $PSScriptRoot
 $resources = Join-Path $repository "Resources"
 $specPath = Join-Path $WorkPath "spec"
 New-Item -ItemType Directory -Force -Path $specPath, $DistPath | Out-Null
+
+# Build inside a private venv so the system Python never needs anything
+# installed. Reuses the same Windows\.venv the app runs from.
+if (-not $SkipVenv) {
+    $venvDir = Join-Path $PSScriptRoot ".venv"
+    if (-not (Test-Path (Join-Path $venvDir "Scripts\python.exe"))) {
+        Write-Host "Creating build venv at $venvDir ..."
+        & $Python -m venv $venvDir
+        if ($LASTEXITCODE -ne 0) { throw "Could not create the build venv." }
+    }
+    $Python = Join-Path $venvDir "Scripts\python.exe"
+    Write-Host "Installing build dependencies ..."
+    & $Python -m pip install --disable-pip-version-check -q `
+        -r (Join-Path $PSScriptRoot "requirements.txt")
+    & $Python -m pip install --disable-pip-version-check -q "pyinstaller>=6,<7"
+    if ($LASTEXITCODE -ne 0) { throw "Installing build dependencies failed." }
+    Write-Host "Build dependencies ready."
+}
 
 Push-Location $PSScriptRoot
 try {

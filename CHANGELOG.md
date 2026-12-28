@@ -2,6 +2,12 @@
 
 All notable changes to Voxtype are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Windows `build.ps1` now bootstraps its own `.venv` (installs requirements and PyInstaller into it) before building, so a plain `.\build.ps1` works on a clean machine and no longer crashes with `PackageNotFoundError: uiautomation` when only the system Python has PyInstaller. Pass `-SkipVenv` to build with the current interpreter instead.
+
 ## [1.1.0] - 2026-12-29
 
 ### Changed
