@@ -1,0 +1,255 @@
+name: Release
+
+# One tag push (v1.1.0 style) builds ALL FOUR platforms on GitHub's servers
+# and publishes every download on the Release page. You do NOT need a Mac,
+# a Linux machine, or an Apple Developer account for this to work:
+#   - macOS build is ad-hoc signed (first launch: right-click -> Open).
+#   - Android build is a debug-signed APK (installable by sideloading).
+#
+# Optional upgrade (NOT needed now): with a paid Apple Developer account
+# ($99/yr) you can add notarized signing. Ask for it when you are ready and
+# the certificate-import + notarization steps can be added to this job.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  # ---------------------------------------------------------------- version
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Validate release tag
+        id: v
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tags must use semantic versioning, for example v1.1.0." >&2
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------- windows
+  windows:
+    name: Windows .exe
+    runs-on: windows-latest
+    needs: version
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r Windows/requirements.txt
+          python -m pip install "pyinstaller>=6,<7"
+
+      - name: Test
+        run: python -m unittest discover -s Windows -p 'test_*.py'
+
+      - name: Build Voxtype-Windows.exe
+        run: ./Windows/build.ps1
+
+      - name: Zip the exe
+        run: Compress-Archive -Path Windows/dist/Voxtype-Windows.exe -DestinationPath Voxtype-Windows.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Voxtype-Windows
+          path: Voxtype-Windows.zip
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ macos
+  macos:
+    name: macOS .dmg (universal)
+    runs-on: macos-latest
+    needs: version
+    timeout-minutes: 45
+    env:
+      # "-" = ad-hoc signing: works everywhere, no Apple account needed.
+      # Apps still run; on first launch the user right-clicks -> Open.
+      CODESIGN_IDENTITY: "-"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stamp app version
+        run: |
+          plutil -replace CFBundleShortVersionString -string "${{ needs.version.outputs.version }}" Info.plist
+          plutil -replace CFBundleVersion -string "${{ github.run_number }}" Info.plist
+          plutil -replace VoxtypeBuildTag -string "${{ needs.version.outputs.tag }}" Info.plist
+
+      - name: Install build tools
+        run: |
+          if brew tap | grep -qx 'aws/tap'; then
+            brew untap aws/tap
+          fi
+          brew install create-dmg fileicon
+
+      - name: Build universal app
+        run: make ARCH=universal APP_NAME=Voxtype BUNDLE_ID=dev.voxtype.app CODESIGN_IDENTITY="${{ env.CODESIGN_IDENTITY }}"
+
+      - name: Create universal DMG
+        run: make dmg ARCH=universal APP_NAME=Voxtype BUNDLE_ID=dev.voxtype.app CODESIGN_IDENTITY="${{ env.CODESIGN_IDENTITY }}"
+
+      - name: Sign DMG ad-hoc
+        run: codesign --force --sign "${{ env.CODESIGN_IDENTITY }}" build/Voxtype.dmg
+
+      - name: Save DMG
+        run: mv build/Voxtype.dmg Voxtype.dmg
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Voxtype-macOS
+          path: Voxtype.dmg
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ linux
+  linux:
+    name: Linux .deb
+    runs-on: ubuntu-24.04
+    needs: version
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libasound2-dev libdbus-1-dev dpkg-dev xz-utils
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Test
+        working-directory: linux
+        run: cargo test --locked --no-default-features
+
+      - name: Build the .deb
+        working-directory: linux
+        run: |
+          cargo build --locked --release
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python3 packaging/deb.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxtype-linux-deb
+          path: linux/dist/*.deb
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- android
+  android:
+    name: Android .apk
+    runs-on: ubuntu-latest
+    needs: version
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK (debug keystore makes it installable)
+        working-directory: mobile/android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: |
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk Voxtype-android.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Voxtype-Android
+          path: Voxtype-android.apk
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- release
+  release:
+    name: Publish release
+    runs-on: ubuntu-latest
+    needs: [version, windows, macos, linux, android]
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*"
+          path: dist
+          merge-multiple: true
+
+      - name: Verify every platform produced a download
+        run: |
+          test -f dist/Voxtype-Windows.zip
+          test -f dist/Voxtype.dmg
+          test -f dist/Voxtype-android.apk
+          ls dist/*.deb > /dev/null
+          echo "All four downloads present:"
+          ls -la dist/
+
+      - name: Build release notes from changelog
+        run: |
+          .github/scripts/changelog-section.sh "${{ needs.version.outputs.version }}" > release-notes.md
+          {
+            echo
+            echo "## Download"
+            echo
+            echo "| Platform | Download |"
+            echo "| --- | --- |"
+            echo "| Windows 10/11 | [Voxtype-Windows.zip](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype-Windows.zip) — unzip and run Voxtype-Windows.exe |"
+            echo "| macOS (Apple Silicon + Intel) | [Voxtype.dmg](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype.dmg) — first open: right-click the app and choose Open |"
+            echo "| Linux (Ubuntu/Debian) | [voxtype .deb](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/$(ls dist/*.deb | head -1 | sed 's|dist/||')) |"
+            echo "| Android | [Voxtype-android.apk](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype-android.apk) — sideload (allow install from unknown apps) |"
+          } >> release-notes.md
+          cat release-notes.md
+
+      - name: Create release with all four downloads
+        uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Voxtype ${{ needs.version.outputs.version }}
+          body_path: release-notes.md
+          generate_release_notes: false
+          make_latest: true
+          files: dist/*

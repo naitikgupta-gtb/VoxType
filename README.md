@@ -7,7 +7,7 @@
 <p align="center">Talk. It types. Clean, punctuated text in whatever app you're using — your keys, your provider, no middleman.</p>
 
 <p align="center">
-  <a href="https://github.com/voxtype/voxtype/actions/workflows/check.yml"><img alt="Check" src="https://github.com/voxtype/voxtype/actions/workflows/check.yml/badge.svg"></a>
+  <a href="https://github.com/naitikgupta-gtb/VoxType/actions/workflows/check.yml"><img alt="Check" src="https://github.com/naitikgupta-gtb/VoxType/actions/workflows/check.yml/badge.svg"></a>
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-E86A33?labelColor=2A1B12">
   <img alt="Windows 10+" src="https://img.shields.io/badge/Windows-10%2B-E86A33?labelColor=2A1B12&logo=windows&logoColor=white">
   <img alt="Linux preview" src="https://img.shields.io/badge/Linux-preview-E86A33?labelColor=2A1B12&logo=linux&logoColor=white">

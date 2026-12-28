@@ -2,7 +2,7 @@
 
 All notable changes to Voxtype are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-29
 
 ### Changed
 
@@ -11,6 +11,9 @@ All notable changes to Voxtype are documented here. This project follows [Semant
 
 ### Added
 
+- Release pipeline: one tag push (`v*.*.*`) builds Windows (.zip), macOS (.dmg, universal), Linux (.deb) and Android (.apk) on GitHub-hosted runners and publishes all four on the Release page — no local Mac or Linux machine required.
+- GitHub Pages deploy workflow: the landing page publishes to https://naitikgupta-gtb.github.io/VoxType/ on every website change.
+- Smart download buttons on the landing page that link straight to the latest release asset for each platform.
 - Android scaffold in `mobile/android`: one-tap recording, configurable transcription endpoint, transcript copy, now themed to match the ember palette.
 - Voxtype voice key (Android): an input-method bar with hold-to-talk that types into any app from any keyboard, with a setup button in the app.
 - Cleanup style presets on Windows (Normal, Professional, Casual, Concise, Bullets) — one combobox on the Dictation page, applied on top of per-app tone rules.

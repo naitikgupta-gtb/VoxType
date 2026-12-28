@@ -538,7 +538,7 @@ struct GeneralSettingsView: View {
     @State private var copiedBuildInfoResetWorkItem: DispatchWorkItem?
     @StateObject private var githubCache = GitHubMetadataCache.shared
     @ObservedObject private var updateManager = UpdateManager.shared
-    private let voxtypeRepoURL = URL(string: "https://github.com/voxtype/voxtype")!
+    private let voxtypeRepoURL = URL(string: "https://github.com/naitikgupta-gtb/VoxType")!
 
     private var appDisplayName: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
@@ -609,7 +609,7 @@ struct GeneralSettingsView: View {
                             Button {
                                 openURL(voxtypeRepoURL)
                             } label: {
-                                Text("voxtype/voxtype")
+                                Text("naitikgupta-gtb/VoxType")
                                     .font(.system(.caption, design: .monospaced).weight(.medium))
                             }
                             .buttonStyle(.plain)

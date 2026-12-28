@@ -3,8 +3,8 @@
 Voxtype is a free and open source dictation app. Hold a shortcut, talk, and clean, punctuated text lands in whatever app you were using.
 
 Canonical site: https://voxtype.app/
-Source code: https://github.com/voxtype/voxtype
-Download: https://github.com/voxtype/voxtype/releases/latest
+Source code: https://github.com/naitikgupta-gtb/VoxType
+Download: https://github.com/naitikgupta-gtb/VoxType/releases/latest
 License: MIT
 Platforms: Windows 10/11, macOS (Apple Silicon and Intel), Linux (GTK4). An Android app scaffold lives under `mobile/android` in the repository.
 
@@ -30,7 +30,7 @@ There is no Voxtype server. Voxtype does not store or retain user data on Voxtyp
 
 ## Quick Start
 
-1. Grab the latest build for your platform from https://github.com/voxtype/voxtype/releases/latest (or build from source — the README has per-platform instructions).
+1. Grab the latest build for your platform from https://github.com/naitikgupta-gtb/VoxType/releases/latest (or build from source — the README has per-platform instructions).
 2. Get a free Groq API key at https://groq.com/.
 3. Hold the talk shortcut, say something, let go. Polished text appears in the focused app.
 

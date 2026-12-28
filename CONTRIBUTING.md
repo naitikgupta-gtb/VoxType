@@ -21,7 +21,7 @@ Voxtype is a macOS app built with Swift and the macOS SDK. To build and test loc
    ```bash
    git clone https://github.com/<your-username>/voxtype.git
    cd voxtype
-   git remote add upstream https://github.com/voxtype/voxtype.git
+   git remote add upstream https://github.com/naitikgupta-gtb/VoxType.git
    ```
 
 3. Keep your fork in sync with upstream before starting new work:
@@ -98,7 +98,7 @@ Do not change versions, release notes, signing, notarization, or release workflo
 
 ## Submitting Changes
 
-1. Open a [pull request](https://github.com/voxtype/voxtype/compare) against `voxtype/voxtype:main`.
+1. Open a [pull request](https://github.com/naitikgupta-gtb/VoxType/compare) against `naitikgupta-gtb/VoxType:main`.
 2. Include a description that covers:
    - **Summary** — what the PR does, in a sentence or two.
    - **Motivation** — why the change is needed (link the issue if one exists, e.g., `Closes #123`).
@@ -112,14 +112,14 @@ Do not change versions, release notes, signing, notarization, or release workflo
 
 ## Reporting Issues
 
-- Search [existing issues](https://github.com/voxtype/voxtype/issues) before opening a new one to avoid duplicates.
+- Search [existing issues](https://github.com/naitikgupta-gtb/VoxType/issues) before opening a new one to avoid duplicates.
 - Include the Voxtype build number and macOS version (both are shown in the app's About or Settings window).
 - Describe what you expected, what happened, and the steps to reproduce.
 - Feature requests are welcome — label them as `enhancement` and explain the use case.
 
 ## Discussions
 
-For ideas, questions, and show-and-tell that don't fit a specific issue, use [GitHub Discussions](https://github.com/voxtype/voxtype/discussions).
+For ideas, questions, and show-and-tell that don't fit a specific issue, use [GitHub Discussions](https://github.com/naitikgupta-gtb/VoxType/discussions).
 
 ## License
 

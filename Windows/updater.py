@@ -17,8 +17,8 @@ from urllib.parse import quote, urlsplit
 from letters import resource_path
 from settings import DIRECTORY
 
-RELEASE_API = "https://api.github.com/voxtype/voxtype/voxtype/releases/latest"
-RELEASES = "https://github.com/voxtype/voxtype/releases"
+RELEASE_API = "https://api.github.com/repos/naitikgupta-gtb/VoxType/releases/latest"
+RELEASES = "https://github.com/naitikgupta-gtb/VoxType/releases"
 
 
 def current_version():
@@ -68,7 +68,7 @@ def parse_release(payload, installed):
         size = asset.get("size", 0)
         if (isinstance(name, str) and re.fullmatch(r"Voxtype[-_ ]Windows(?:[-_ ][\w.-]+)?\.exe", name, re.I)
                 and isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest)
-                and isinstance(url, str) and url.startswith("https://github.com/voxtype/voxtype/releases/download/")
+                and isinstance(url, str) and url.startswith("https://github.com/naitikgupta-gtb/VoxType/releases/download/")
                 and isinstance(size, int) and 0 < size <= 350 * 1024 * 1024):
             return Release(tag, release.page, release.available, url, digest[7:].lower(), size)
     return release
