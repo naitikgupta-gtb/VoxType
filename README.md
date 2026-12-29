@@ -20,6 +20,9 @@ You speak roughly three times faster than you type, but most dictation tools eit
 - **Hold one key, talk, let go.** The text lands in Slack, Gmail, your editor, your terminal, your notes.
 - **Cleanup that reads the room.** Nearby text in the target app keeps names, jargon and code identifiers spelled right. Turn it off when you want every word kept.
 - **Bring your own model.** Groq by default — free tier, very fast — or any OpenAI-compatible API, including Ollama or LM Studio on localhost.
+- **Hinglish by default.** Speak Hindi or a mix and the Hindi words land in Roman letters — "kya haal hai" — never in Devanagari. Windows and Android.
+
+> **Note:** This is an independent project, not affiliated with other open-source projects that share the name "Voxtype". Ours focuses on Windows and Android voice typing with Hinglish output.
 
 ## At a glance
 
