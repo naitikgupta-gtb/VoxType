@@ -2,11 +2,23 @@
 
 All notable changes to Voxtype are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-29
+
+### Added
+
+- **Hinglish output, guaranteed** (Windows and Android): speak English and you get English; speak Hindi or a mix and the Hindi words land in Roman letters — "kya haal hai", "mujhe lagta hai", "karna", "matlab" — never Devanagari. The speech model is style-biased with a Roman-letters prompt, and a built-in zero-dependency Devanagari-to-Roman converter rewrites every transcript client-side as a safety net, so the model ignoring the instruction can no longer put Devanagari on screen. Follows how people actually type: medial vowels shrink ("karna", "milna", "matlab"), word-final vowels drop ("kar", "kal"), nasal endings spell out naturally ("main", "mein", "hain", "hun"). Windows toggle: "Hinglish output (Hindi in English letters)" on the Writing help page, now on by default. Android toggle on the app home screen.
+- **Voxtype voice key with a full keyboard** (Android): the voice key is now a complete QWERTY input method — letters, shift, numbers, symbols, space, enter, delete with press-and-hold repeat — plus the ember hold-to-talk pill on top. Talk, spot a mistake, fix it right there on the keys, hold to talk again; the "Switch" button still hands control to your usual keyboard. Warm ember styling.
 
 ### Fixed
 
-- Windows `build.ps1` now bootstraps its own `.venv` (installs requirements and PyInstaller into it) before building, so a plain `.\build.ps1` works on a clean machine and no longer crashes with `PackageNotFoundError: uiautomation` when only the system Python has PyInstaller. Pass `-SkipVenv` to build with the current interpreter instead.
+- Download buttons on the landing page now point straight at the release file (`releases/latest/download/<asset>`), so clicking Download starts the download immediately instead of teleporting to the Releases page. No GitHub API call is needed for downloads any more — the API only decorates the version label, and even if it fails the buttons still work.
+- The Linux asset is renamed to a fixed `Voxtype-Linux.deb` during the release build so the website can deep-link to it.
+- macOS help: the landing page FAQ and the README explain the Gatekeeper popup on free-signed builds (right-click → Open, or `xattr -cr /Applications/Voxtype.app`), and the macOS download card links to the fix.
+
+### Changed
+
+- New brand mark: a bold rounded "V" with three rising sound bars, terracotta-to-amber on warm cream — applied to the Windows/macOS app icon, the Android launcher icon, the site favicon and logo, and the repository banner. Dev builds get a roast-brown variant.
+- Windows `build.ps1` bootstraps its own `.venv` (installs requirements and PyInstaller into it) before building, so a plain `.\build.ps1` works on a clean machine and no longer crashes with `PackageNotFoundError: uiautomation` when only the system Python has PyInstaller. Pass `-SkipVenv` to build with the current interpreter instead.
 
 ## [1.1.0] - 2026-12-29
 
