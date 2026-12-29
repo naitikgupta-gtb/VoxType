@@ -8,7 +8,9 @@ import time
 import assistant
 from context import Snapshot
 import dictionary
+import hinglish
 from letters import block_text, compose
+from prompts import ROMAN_WHISPER
 from provider import ProviderError, cleanup, summarize_context, transcribe
 from routing import Route, macro_text, route_transcript, split_submit
 
@@ -49,8 +51,17 @@ class PipelineFailure(ProviderError):
 
 def speech_to_text(audio, settings, key, previous=""):
     hint = " ".join(f"{dictionary.spelling_hint(settings.vocabulary)}. {previous}".split()).strip(". ")
-    return transcribe(audio, key, settings.transcription_url, settings.transcription_model,
+    if settings.roman_script and not settings.transcription_language:
+        # Bias the speech model itself so the raw transcript already arrives
+        # as Hinglish; even a cleanup failure then never types Devanagari.
+        hint = " ".join((hint + ". " + ROMAN_WHISPER).split())
+    text = transcribe(audio, key, settings.transcription_url, settings.transcription_model,
                       settings.transcription_language, hint)
+    if settings.roman_script:
+        # The bias is a nudge, not a guarantee: models still answer in
+        # Devanagari often enough, so every transcript is rewritten here.
+        text = hinglish.romanize(text)
+    return text
 
 
 def process_request(audio, settings, speech_key, cleanup_key, snapshot, realtime_text=None):

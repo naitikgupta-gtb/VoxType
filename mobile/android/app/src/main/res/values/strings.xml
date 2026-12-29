@@ -6,7 +6,8 @@
     <string name="voice_key_setup">Set up the voice key</string>
     <string name="voice_key_state_on">Voice key is on — switch keyboards on any app to see it</string>
     <string name="voice_key_state_off">Voice key is off — enable “Voxtype Voice Key” in keyboard settings</string>
-    <string name="voice_key_ready">Hold the ember key, talk, let go. Text lands in whatever you were typing.</string>
+    <string name="hinglish_toggle">Hinglish output \u2014 Hindi in English letters</string>
+    <string name="voice_key_ready">Hold the ember key and talk, or type below \u2014 fix mistakes right here.</string>
     <string name="voice_key_hold">Hold to talk</string>
     <string name="voice_key_release">Release to type…</string>
     <string name="voice_key_switch">Switch</string>

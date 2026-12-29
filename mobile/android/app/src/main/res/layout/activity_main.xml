@@ -69,6 +69,16 @@
         android:layout_marginTop="12dp"
         android:background="@drawable/card" />
 
+    <CheckBox
+        android:id="@+id/hinglish"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:checked="true"
+        android:text="@string/hinglish_toggle"
+        android:textColor="@color/ink"
+        android:textSize="14sp" />
+
     <Button
         android:id="@+id/record"
         android:layout_width="match_parent"

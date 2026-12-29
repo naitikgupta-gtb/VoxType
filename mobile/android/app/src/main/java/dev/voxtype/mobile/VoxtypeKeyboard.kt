@@ -3,10 +3,13 @@ package dev.voxtype.mobile
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.inputmethodservice.InputMethodService
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -15,9 +18,11 @@ import android.widget.Toast
 import java.io.File
 
 /**
- * The Voxtype voice key: a slim ember bar that lives on any phone keyboard.
- * Hold the key, talk, let go — the transcript lands in the field you were
- * typing in, and the "Switch" button takes you back to your usual keyboard.
+ * The Voxtype voice key: a slim ember bar plus a small built-in keyboard, so
+ * a spoken sentence and its corrections live in one place. Hold the key,
+ * talk, let go — the transcript lands in the field you were typing in.
+ * Spot a mistake? Fix it right there on the keys and hold to talk again.
+ * The "Switch" button still hands control back to your usual keyboard.
  */
 class VoxtypeKeyboard : InputMethodService() {
 
@@ -26,7 +31,11 @@ class VoxtypeKeyboard : InputMethodService() {
     private lateinit var clip: File
     private lateinit var micButton: Button
     private lateinit var statusLine: TextView
+    private lateinit var keyboardPanel: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
+    private var shift = false
+    private var symbols = false
+    private var deleting: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -35,13 +44,14 @@ class VoxtypeKeyboard : InputMethodService() {
 
     override fun onCreateInputView(): View {
         val density = resources.displayMetrics.density
-        val pad = (12 * density).toInt()
-        val row = LinearLayout(this).apply {
+        val pad = (10 * density).toInt()
+        val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(PAPER)
             setPadding(pad, pad / 2, pad, pad / 2)
         }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         micButton = Button(this).apply {
             text = getString(R.string.voice_key_hold)
             isAllCaps = false
@@ -50,13 +60,13 @@ class VoxtypeKeyboard : InputMethodService() {
             setBackgroundResource(R.drawable.pill_button)
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
+                    MotionEvent.ACTION_DOWN -> {
                         view.isPressed = true
                         view.performClick()
                         startRecording()
                         true
                     }
-                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         view.isPressed = false
                         stopAndInsert()
                         true
@@ -65,25 +75,144 @@ class VoxtypeKeyboard : InputMethodService() {
                 }
             }
         }
-        top.addView(micButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        top.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+        bar.addView(micButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             text = getString(R.string.voice_key_switch)
             isAllCaps = false
             setTextColor(INK)
             setOnClickListener { switchKeyboard() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        row.addView(top, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT))
+        column.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT))
+
         statusLine = TextView(this).apply {
             text = getString(R.string.voice_key_ready)
             setTextColor(SOFT)
             setTextSize(12f)
-            setPadding((4 * density).toInt(), (6 * density).toInt(), 0, 0)
+            setPadding((4 * density).toInt(), (6 * density).toInt(), 0, (4 * density).toInt())
         }
-        row.addView(statusLine, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+        column.addView(statusLine, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT))
-        return row
+
+        keyboardPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        column.addView(keyboardPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT))
+        rebuildKeyboard()
+        return column
     }
+
+    // ------------------------------------------------------------- keyboard
+
+    private fun rebuildKeyboard() {
+        keyboardPanel.removeAllViews()
+        val density = resources.displayMetrics.density
+        val keyHeight = (46 * density).toInt()
+        val gap = (2 * density).toInt()
+
+        fun row(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        fun key(parent: LinearLayout, label: String, weight: Float, accent: Boolean = false,
+                onClick: () -> Unit) {
+            val button = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = label
+                isAllCaps = false
+                setTextSize(if (label.length == 1 && !accent) 18f else 14f)
+                setTypeface(typeface, if (accent) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (accent) CREAM_TEXT else INK)
+                setBackgroundResource(if (accent) R.drawable.key_accent else R.drawable.key)
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { onClick() }
+            }
+            parent.addView(button, LinearLayout.LayoutParams(0, keyHeight, weight).apply {
+                setMargins(gap, gap, gap, gap)
+            })
+        }
+
+        val letterRows = if (symbols) arrayOf("1234567890", "@#₹_&-+()/:", "*\"'!?;=%~") else
+            arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+        for (rowIndex in letterRows.indices) {
+            val row = row()
+            if (!symbols && rowIndex == 2) {
+                key(row, if (shift) "ABC" else "abc", 1.5f, true) { shift = !shift; rebuildKeyboard() }
+            }
+            letterRows[rowIndex].forEach { ch ->
+                key(row, if (shift && !symbols) ch.uppercaseChar().toString() else ch.toString(), 1f) {
+                    currentInputConnection?.commitText(
+                        if (shift && !symbols) ch.uppercaseChar().toString() else ch.toString(), 1)
+                    if (shift && !symbols) { shift = false; rebuildKeyboard() }
+                }
+            }
+            if (!symbols && rowIndex == 2) {
+                key(row, "⌫", 1.5f, true) { deleteBackwards() }
+                attachBackspaceRepeat(row.getChildAt(row.childCount - 1) as Button)
+            }
+            keyboardPanel.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        if (symbols) {
+            val row = row()
+            key(row, "ABC", 1.5f, true) { symbols = false; rebuildKeyboard() }
+            key(row, "123", 1.5f, true) { symbols = true; rebuildKeyboard() }
+            keyboardPanel.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        val bottom = row()
+        if (!symbols) {
+            key(bottom, "123", 1.5f, true) { symbols = true; rebuildKeyboard() }
+            key(bottom, ",", 1f) { currentInputConnection?.commitText(",", 1) }
+            key(bottom, "space", 4f) { currentInputConnection?.commitText(" ", 1) }
+            key(bottom, ".", 1f) { currentInputConnection?.commitText(".", 1) }
+            key(bottom, "⏎", 1.5f, true) { currentInputConnection?.commitText("\n", 1) }
+        } else {
+            key(bottom, "-", 1f) { currentInputConnection?.commitText("-", 1) }
+            key(bottom, "space", 6f) { currentInputConnection?.commitText(" ", 1) }
+            key(bottom, "⌫", 1.5f, true) { deleteBackwards() }
+            attachBackspaceRepeat(bottom.getChildAt(bottom.childCount - 1) as Button)
+        }
+        keyboardPanel.addView(bottom, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun attachBackspaceRepeat(button: Button) {
+        button.setOnTouchListener { view, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    view.performClick()
+                    deleteBackwards()
+                    val repeat = object : Runnable {
+                        override fun run() {
+                            deleteBackwards()
+                            ui.postDelayed(this, 60)
+                        }
+                    }
+                    deleting = repeat
+                    ui.postDelayed(repeat, 300)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    deleting?.let { ui.removeCallbacks(it) }
+                    deleting = null
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun deleteBackwards() {
+        currentInputConnection?.deleteSurroundingText(1, 0)
+    }
+
+    // --------------------------------------------------------------- voice
 
     private fun startRecording() {
         val key = Transcriber.apiKey(this)
@@ -126,11 +255,14 @@ class VoxtypeKeyboard : InputMethodService() {
         status(getString(R.string.transcribing))
         val key = Transcriber.apiKey(this)
         val modelId = Transcriber.model(this)
+        val romanize = Transcriber.hinglish(this)
         Thread {
             try {
-                val text = Transcriber.upload(clip, key, modelId)
+                val text = Transcriber.upload(clip, key, modelId, romanize)
                 ui.post {
-                    currentInputConnection?.commitText(text, 1)
+                    if (text.isNotEmpty()) {
+                        currentInputConnection?.commitText(text, 1)
+                    }
                     status(getString(R.string.done))
                 }
             } catch (e: Exception) {
@@ -158,6 +290,7 @@ class VoxtypeKeyboard : InputMethodService() {
     }
 
     override fun onDestroy() {
+        deleting?.let { ui.removeCallbacks(it) }
         if (recording) {
             recording = false
             try {

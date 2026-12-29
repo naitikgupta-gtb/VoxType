@@ -7,6 +7,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Normalizer
 import java.util.UUID
 
 /**
@@ -20,6 +21,12 @@ object Transcriber {
     const val PREFS = "voxtype"
     const val KEY_API = "api_key"
     const val KEY_MODEL = "model"
+    const val KEY_HINGLISH = "hinglish"
+
+    /** Style bias so Hindi speech comes out as Hinglish (Roman letters), not Devanagari. */
+    const val HINGLISH_PROMPT =
+        "Write Hindi words in Roman letters, like 'kal milte hain', and keep English words in " +
+        "normal English spelling. Never use Devanagari script."
 
     fun apiKey(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -36,6 +43,11 @@ object Transcriber {
             .apply()
     }
 
+    /** Hinglish output is on by default; users can turn it off in the app. */
+    fun hinglish(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_HINGLISH, true)
+
     /** A 16 kHz AAC recorder aimed at [output]; call start() after this returns. */
     fun newRecorder(context: Context, output: File): MediaRecorder {
         @Suppress("DEPRECATION")
@@ -51,7 +63,7 @@ object Transcriber {
     }
 
     /** Upload the clip and return the transcript. Network call: run off the main thread. */
-    fun upload(file: File, key: String, modelId: String): String {
+    fun upload(file: File, key: String, modelId: String, hinglish: Boolean = true): String {
         val boundary = "voxtype-" + UUID.randomUUID().toString()
         val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
         connection.requestMethod = "POST"
@@ -61,6 +73,7 @@ object Transcriber {
 
         DataOutputStream(connection.outputStream).use { body ->
             field(body, boundary, "model", modelId)
+            if (hinglish) field(body, boundary, "prompt", HINGLISH_PROMPT)
             filePart(body, boundary, "file", file, "audio/mp4")
             body.writeBytes("--$boundary--\r\n")
             body.flush()
@@ -72,7 +85,10 @@ object Transcriber {
         if (code !in 200..299) {
             throw Exception("HTTP $code: ${response.take(200)}")
         }
-        return JSONObject(response).getString("text")
+        val text = JSONObject(response).getString("text")
+        // The prompt bias is a nudge, not a guarantee: models still answer in
+        // Devanagari often enough, so every Hinglish transcript is rewritten.
+        return if (hinglish) romanize(text) else text
     }
 
     private fun field(body: DataOutputStream, boundary: String, name: String, value: String) {
@@ -88,5 +104,178 @@ object Transcriber {
         body.writeBytes("Content-Type: $mime\r\n\r\n")
         file.inputStream().use { input -> input.copyTo(body) }
         body.writeBytes("\r\n")
+    }
+
+    // -------------------------------------------------- Devanagari -> Hinglish
+
+    // Spelling follows how people actually type: "kya haal hai", "mujhe lagta
+    // hai", "karna", "matlab". English words pass through untouched.
+
+    private val CONSONANTS = mapOf(
+        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n",
+        'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "n",
+        'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
+        'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
+        'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
+        'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v", 'श' to "sh",
+        'ष' to "sh", 'स' to "s", 'ह' to "h", 'ळ' to "l", 'ऴ' to "l", 'ऱ' to "r",
+        '\u0958' to "k", '\u0959' to "kh", '\u095A' to "g", '\u095B' to "z",
+        '\u095C' to "d", '\u095D' to "dh", '\u095E' to "f", '\u095F' to "y",
+    )
+    private val VOWELS = mapOf(
+        'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "i", 'उ' to "u", 'ऊ' to "u",
+        'ऋ' to "ri", 'ॠ' to "ri", 'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au",
+        'ऍ' to "e", 'ऑ' to "o",
+    )
+    private val MATRAS = mapOf(
+        'ा' to "aa", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u",
+        'ृ' to "ri", 'ॄ' to "ri", 'ॢ' to "li", 'े' to "e", 'ै' to "ai",
+        'ो' to "o", 'ौ' to "au", 'ॅ' to "e", 'ॆ' to "e", 'ॊ' to "o", 'ॉ' to "o",
+    )
+    private val CONJUNCTS = linkedMapOf("ज्ञ" to "\u0001", "च्छ" to "\u0002", "क्ष" to "\u0003",
+        "श्र" to "\u0004", "त्र" to "\u0005")
+    private val TOKENS = mapOf("\u0001" to "gy", "\u0002" to "chh", "\u0003" to "ksh",
+        "\u0004" to "shr", "\u0005" to "tr")
+    private val DIGITS = mapOf('०' to "0", '१' to "1", '२' to "2", '३' to "3", '४' to "4",
+        '५' to "5", '६' to "6", '७' to "7", '८' to "8", '९' to "9")
+    private val PUNCTUATION = mapOf('।' to ".", '॥' to ".")
+    private val NUKTA_PAIRS = mapOf(
+        "क\u093C" to "\u0958", "ख\u093C" to "\u0959", "ग\u093C" to "\u095A",
+        "ज\u093C" to "\u095B", "ड\u093C" to "\u095C", "ढ\u093C" to "\u095D",
+        "फ\u093C" to "\u095E", "य\u093C" to "\u095F",
+    )
+    private const val VIRAMA = '्'
+    private const val ANUSVARA = 'ं'
+    private const val CHANDRABINDU = 'ँ'
+    // Consonants whose inherent "a" usually vanishes between two others in
+    // speech: "करना" is typed "karna", "मिलना" "milna", "मतलब" "matlab".
+    private val SCHWA_SET = "रलनतगटडदबम\u095C\u095D".toSet()
+    // A deletion must not smother these: "जगह" stays "jagah", "परहेज" "parhez".
+    private val HARD_NEXT = "वयहझ".toSet()
+
+    /** True when any character comes from the Devanagari block. */
+    fun hasDevanagari(text: String?): Boolean =
+        text?.any { it in '\u0900'..'\u097F' } ?: false
+
+    /** Rewrite Devanagari runs as typed Hinglish; leave everything else alone. */
+    fun romanize(text: String): String {
+        if (!hasDevanagari(text)) return text
+        var source = Normalizer.normalize(text, Normalizer.Form.NFC)
+        for ((pair, fused) in NUKTA_PAIRS) source = source.replace(pair, fused)
+        val out = StringBuilder()
+        val word = StringBuilder()
+        for (ch in source) {
+            if (ch in '\u0900'..'\u097F' || ch == '\u200C' || ch == '\u200D') {
+                word.append(ch)
+            } else {
+                if (word.isNotEmpty()) out.append(wordToRoman(word.toString()))
+                word.setLength(0)
+                out.append(ch)
+            }
+        }
+        if (word.isNotEmpty()) out.append(wordToRoman(word.toString()))
+        return out.toString()
+    }
+
+    private fun wordToRoman(word: String): String {
+        var s = word
+        for ((sequence, token) in CONJUNCTS) s = s.replace(sequence, token)
+
+        val out = StringBuilder()
+        var pending = -1  // Index of the inherent "a" a matra or word end may drop.
+        var justDeleted = false
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            when {
+                CONSONANTS.containsKey(ch) -> {
+                    out.append(CONSONANTS[ch])
+                    if (deleteSchwa(s, i, ch, justDeleted)) {
+                        pending = -1
+                        justDeleted = true
+                    } else {
+                        out.append("a")
+                        pending = out.length - 1
+                        justDeleted = false
+                    }
+                }
+                TOKENS.containsKey(ch.toString()) -> {
+                    out.append(TOKENS[ch.toString()])
+                    out.append("a")
+                    pending = out.length - 1
+                    justDeleted = false
+                }
+                ch == VIRAMA -> if (pending >= 0) {
+                    out.replace(pending, pending + 1, "")  // Cluster: vowel moves ahead.
+                    pending = -1
+                }
+                MATRAS.containsKey(ch) -> {
+                    var sound = MATRAS[ch]!!
+                    if (ch == 'ा' && i + 1 < s.length && VOWELS.containsKey(s[i + 1])) {
+                        sound = "a"  // "बताओ" reads "batao": long vowel merges into the diphthong.
+                    }
+                    if (pending >= 0) {
+                        out.replace(pending, pending + 1, sound)  // Replaces the inherent "a".
+                        pending = -1
+                    } else {
+                        out.append(sound)
+                    }
+                    justDeleted = false
+                }
+                VOWELS.containsKey(ch) -> {
+                    out.append(VOWELS[ch])
+                    pending = -1
+                    justDeleted = false
+                }
+                ch == ANUSVARA || ch == CHANDRABINDU -> {
+                    val nxt = s.getOrNull(i + 1)
+                    if (nxt != null && (CONSONANTS.containsKey(nxt) || TOKENS.containsKey(nxt.toString()))) {
+                        val core = TOKENS[nxt.toString()] ?: CONSONANTS[nxt]!!
+                        out.append(if (core[0] in "pbm") "m" else "n")
+                    } else {
+                        // Word-final nasal: "me" + n -> "mein", everything else just "n".
+                        out.append(if (out.isNotEmpty() && out[out.length - 1] == 'e') "in" else "n")
+                        pending = -1
+                    }
+                }
+                ch == 'ः' -> Unit  // Silent in spoken Hindi, so "दुःख" comes out as "dukh".
+                ch == '\u200C' || ch == '\u200D' -> Unit  // Joiners glue clusters; never typed.
+                DIGITS.containsKey(ch) -> {
+                    out.append(DIGITS[ch])
+                    pending = -1
+                }
+                PUNCTUATION.containsKey(ch) -> {
+                    out.append(PUNCTUATION[ch])
+                    pending = -1
+                }
+                ch == 'ॐ' -> {
+                    out.append("om")
+                    pending = -1
+                }
+                else -> out.append(ch)
+            }
+            i += 1
+        }
+
+        // Spoken Hindi drops the final vowel: "kar" not "kara", "kal" not "kala".
+        if (pending >= 0 && pending < out.length && out[pending] == 'a') {
+            out.replace(pending, pending + 1, "")
+        }
+        var roman = out.toString()
+        if (roman.endsWith("aa")) roman = roman.substring(0, roman.length - 2) + "a"
+        return roman
+    }
+
+    /** True when the inherent "a" of s[i] disappears in spoken Hindi. */
+    private fun deleteSchwa(s: String, i: Int, ch: Char, justDeleted: Boolean): Boolean {
+        if (ch !in SCHWA_SET || justDeleted || i == 0) return false
+        val prev = s[i - 1]
+        if (prev !in CONSONANTS.keys && prev !in MATRAS.keys &&
+            (prev < '\u0001' || prev > '\u0005')) return false
+        val nxt = s.getOrNull(i + 1) ?: return false
+        if (nxt !in CONSONANTS.keys || nxt in HARD_NEXT) return false
+        val nxt2 = s.getOrNull(i + 2)
+        return (nxt2 != null && nxt2 in MATRAS.keys) ||
+            (nxt2 != null && nxt2 in CONSONANTS.keys && nxt2 !in HARD_NEXT)
     }
 }

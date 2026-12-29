@@ -404,7 +404,7 @@ class Voxtype:
         card = theme.section(page, "Writing help")
         self.check(card, "Format by meaning", "smart_format", "Lists, paragraphs, times and amounts, laid out as you mean them.")
         self.check(card, "Match each app's tone", "match_tone", "Relaxed in chats, complete in email, precise in code editors.")
-        self.check(card, "Write Hindi in English letters", "roman_script", "Keeps mixed Hindi and English as you speak it: “kal milte hain”.")
+        self.check(card, "Hinglish output (Hindi in English letters)", "roman_script", "Speak Hindi, English or a mix — Hindi always comes out in English letters like “kal milte hain”, never in Devanagari.")
         self.prompt = self.editor(page, "Custom cleanup prompt", "Leave empty to use Voxtype's default.", 5, self.settings.prompt)
         self.prompt_date = tk.StringVar(value=self.settings.prompt_modified or "Default · 2026-10-10")
         self.prompt_actions(page, self.prompt, self.prompt_date, CLEANUP_PROMPT, "Default cleanup prompt")

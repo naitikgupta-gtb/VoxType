@@ -13,6 +13,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
 
     private lateinit var apiKey: EditText
     private lateinit var model: Spinner
+    private lateinit var hinglish: CheckBox
     private lateinit var record: Button
     private lateinit var status: TextView
     private lateinit var transcript: TextView
@@ -47,6 +49,7 @@ class MainActivity : Activity() {
 
         apiKey = findViewById(R.id.apiKey)
         model = findViewById(R.id.model)
+        hinglish = findViewById(R.id.hinglish)
         record = findViewById(R.id.record)
         status = findViewById(R.id.status)
         transcript = findViewById(R.id.transcript)
@@ -61,6 +64,10 @@ class MainActivity : Activity() {
         )
         apiKey.setText(prefs.getString(Transcriber.KEY_API, ""))
         model.setSelection(maxOf(0, (model.adapter as ArrayAdapter<String>).getPosition(Transcriber.model(this))))
+        hinglish.isChecked = Transcriber.hinglish(this)
+        hinglish.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(Transcriber.KEY_HINGLISH, checked).apply()
+        }
 
         clip = java.io.File(cacheDir, "voxtype-clip.m4a")
 
@@ -139,7 +146,7 @@ class MainActivity : Activity() {
 
     private fun transcribe(key: String, modelId: String) {
         try {
-            val text = Transcriber.upload(clip, key, modelId)
+            val text = Transcriber.upload(clip, key, modelId, hinglish.isChecked)
             Transcriber.save(this, key, modelId)
             runOnUiThread {
                 transcript.text = text

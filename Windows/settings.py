@@ -71,7 +71,7 @@ class Settings:
     learn_corrections: bool = False
     voice_profile: bool = False
     match_tone: bool = True
-    roman_script: bool = False
+    roman_script: bool = True
     about: str = ""
     ask: str = "Ctrl+Shift+Alt+Space"
     auto_update_checks: bool = True
