@@ -152,11 +152,16 @@ jobs:
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           python3 packaging/deb.py
 
+      # A fixed filename lets the website link straight to the file of the
+      # latest release (releases/latest/download/Voxtype-Linux.deb).
+      - name: Normalize .deb filename
+        run: cp linux/dist/*.deb Voxtype-Linux.deb
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: voxtype-linux-deb
-          path: linux/dist/*.deb
+          path: Voxtype-Linux.deb
           if-no-files-found: error
 
   # ---------------------------------------------------------------- android
@@ -224,7 +229,7 @@ jobs:
           test -f dist/Voxtype-Windows.zip
           test -f dist/Voxtype.dmg
           test -f dist/Voxtype-android.apk
-          ls dist/*.deb > /dev/null
+          test -f dist/Voxtype-Linux.deb
           echo "All four downloads present:"
           ls -la dist/
 
@@ -239,7 +244,7 @@ jobs:
             echo "| --- | --- |"
             echo "| Windows 10/11 | [Voxtype-Windows.zip](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype-Windows.zip) — unzip and run Voxtype-Windows.exe |"
             echo "| macOS (Apple Silicon + Intel) | [Voxtype.dmg](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype.dmg) — first open: right-click the app and choose Open |"
-            echo "| Linux (Ubuntu/Debian) | [voxtype .deb](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/$(ls dist/*.deb | head -1 | sed 's|dist/||')) |"
+            echo "| Linux (Ubuntu/Debian) | [Voxtype-Linux.deb](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype-Linux.deb) — install with `sudo apt install ./Voxtype-Linux.deb` |"
             echo "| Android | [Voxtype-android.apk](https://github.com/naitikgupta-gtb/VoxType/releases/download/${{ needs.version.outputs.tag }}/Voxtype-android.apk) — sideload (allow install from unknown apps) |"
           } >> release-notes.md
           cat release-notes.md

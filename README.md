@@ -51,6 +51,8 @@ make run CODESIGN_IDENTITY=-
 
 `CODESIGN_IDENTITY=-` signs the app ad-hoc so it runs without a developer certificate. Grant microphone and accessibility access, paste your key, and hold `Fn` to talk. `Command + Fn` toggles a long dictation.
 
+**Installing the downloaded .dmg:** open it, drag Voxtype to Applications, then on first launch **right-click the app → Open → Open** — macOS shows "can't be opened" on free signatures, but this bypasses it once and forever. The Terminal alternative is `xattr -cr /Applications/Voxtype.app`.
+
 ### Linux
 
 ```bash
