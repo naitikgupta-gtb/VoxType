@@ -78,5 +78,42 @@ class Romanize(unittest.TestCase):
         self.assertEqual(hinglish.romanize(None), None)
 
 
+class ArabicScript(unittest.TestCase):
+    def test_detects_urdu(self):
+        self.assertTrue(hinglish.has_arabic_script("اگر آپ کو ایسا"))
+        self.assertTrue(hinglish.has_arabic_script("mixed اردو text"))
+        self.assertTrue(hinglish.has_arabic_script("؟"))
+
+    def test_ignores_latin_and_devanagari(self):
+        self.assertFalse(hinglish.has_arabic_script("kya haal hai"))
+        self.assertFalse(hinglish.has_arabic_script("क्या हाल है"))
+        self.assertFalse(hinglish.has_arabic_script(""))
+        self.assertFalse(hinglish.has_arabic_script(None))
+
+
+class ModelEcho(unittest.TestCase):
+    def test_drops_echoed_prompt_sentences(self):
+        self.assertEqual(hinglish.strip_model_echo("Hello there. Never use Devanagari script."),
+                         "Hello there.")
+        self.assertEqual(hinglish.strip_model_echo(
+            "Write Hindi words in Roman letters, like 'kal milte hain'"), "")
+        self.assertEqual(hinglish.strip_model_echo(
+            "Transcript style: Roman Hinglish — Hindi words in Latin letters"), "")
+        self.assertEqual(hinglish.strip_model_echo(
+            "I'm not sure what I'm saying. What do you think is?"), "What do you think is?")
+
+    def test_drops_famous_hallucination_lines(self):
+        self.assertEqual(hinglish.strip_model_echo("Thank you for watching!"), "")
+        self.assertEqual(hinglish.strip_model_echo("Subscribe to my channel."), "")
+        self.assertEqual(hinglish.strip_model_echo(
+            "As an AI language model I cannot do that. Next sentence stays."), "Next sentence stays.")
+
+    def test_keeps_normal_speech(self):
+        self.assertEqual(hinglish.strip_model_echo("kal milte hain, shop there in the corner"),
+                         "kal milte hain, shop there in the corner")
+        self.assertEqual(hinglish.strip_model_echo(""), "")
+        self.assertEqual(hinglish.strip_model_echo(None), None)
+
+
 if __name__ == "__main__":
     unittest.main()

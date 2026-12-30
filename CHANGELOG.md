@@ -2,6 +2,15 @@
 
 All notable changes to Voxtype are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-29
+
+### Fixed
+
+- **Urdu script is gone** (Windows and Android): speech models mishear Hindi as Urdu and answer in the Arabic-based script, which the Hinglish converter never touched. Voxtype now notices the wrong script and asks the speech model again with the language pinned to Hindi, so the answer arrives in Devanagari — which the converter spells out reliably as Roman letters. English dictation is untouched; the retry only fires when Roman-letters output is on and the transcription language was auto-detected.
+- **Silence no longer types garbage** (Android): quiet or too-short clips used to be uploaded anyway, and the model hallucinated — "I'm not sure what I'm saying", "thank you for watching", fragments of the instruction prompt. The recorder now measures the clip before uploading: below a small loudness floor or under a third of a second long, nothing is sent, and the app says "Mic didn't catch any speech — hold the key and talk again".
+- **Prompt echo removed on both platforms**: the Roman-letters instruction given to the speech model was coming back as dictation (the phone typed "Never use Degrees, like, and the other words" — an echo of "Never use Devanagari script"). The instruction is now shorter and avoids echo-prone phrasing, and every transcript is filtered sentence-by-sentence for echoed instructions and famous filler lines before it reaches the page.
+- **Hinglish now survives the cleanup step** (Windows): the cleanup model could reintroduce Devanagari even when the raw transcript was already Roman; the converter now runs on the final text too, so what lands in your document is always in the letters you chose.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

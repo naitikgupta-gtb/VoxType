@@ -23,10 +23,11 @@ object Transcriber {
     const val KEY_MODEL = "model"
     const val KEY_HINGLISH = "hinglish"
 
-    /** Style bias so Hindi speech comes out as Hinglish (Roman letters), not Devanagari. */
+    /** Style bias so Hindi speech comes out as Hinglish (Roman letters), not Devanagari.
+        Short on purpose: long prompts get echoed back on quiet clips. */
     const val HINGLISH_PROMPT =
-        "Write Hindi words in Roman letters, like 'kal milte hain', and keep English words in " +
-        "normal English spelling. Never use Devanagari script."
+        "Write Hindi words in Latin letters, like 'kal milte hain', and keep English words in " +
+        "normal English spelling."
 
     fun apiKey(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -64,6 +65,24 @@ object Transcriber {
 
     /** Upload the clip and return the transcript. Network call: run off the main thread. */
     fun upload(file: File, key: String, modelId: String, hinglish: Boolean = true): String {
+        var text = stripEcho(request(file, key, modelId, if (hinglish) HINGLISH_PROMPT else "", ""))
+        if (hinglish) {
+            // Whisper often mishears Hindi as Urdu and answers in the Arabic-based
+            // script. Ask again pinned to Hindi: the Devanagari reply is spelled
+            // out reliably by the converter below.
+            if (hasArabicScript(text)) {
+                text = stripEcho(request(file, key, modelId, HINGLISH_PROMPT, "hi"))
+            }
+            // The prompt bias is a nudge, not a guarantee: models still answer in
+            // Devanagari often enough, so every Hinglish transcript is rewritten.
+            text = romanize(text)
+        }
+        return text
+    }
+
+    /** One multipart call. [language] pins the language; empty means auto-detect. */
+    private fun request(file: File, key: String, modelId: String, prompt: String,
+                        language: String): String {
         val boundary = "voxtype-" + UUID.randomUUID().toString()
         val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
         connection.requestMethod = "POST"
@@ -73,7 +92,8 @@ object Transcriber {
 
         DataOutputStream(connection.outputStream).use { body ->
             field(body, boundary, "model", modelId)
-            if (hinglish) field(body, boundary, "prompt", HINGLISH_PROMPT)
+            if (prompt.isNotEmpty()) field(body, boundary, "prompt", prompt)
+            if (language.isNotEmpty()) field(body, boundary, "language", language)
             filePart(body, boundary, "file", file, "audio/mp4")
             body.writeBytes("--$boundary--\r\n")
             body.flush()
@@ -85,10 +105,7 @@ object Transcriber {
         if (code !in 200..299) {
             throw Exception("HTTP $code: ${response.take(200)}")
         }
-        val text = JSONObject(response).getString("text")
-        // The prompt bias is a nudge, not a guarantee: models still answer in
-        // Devanagari often enough, so every Hinglish transcript is rewritten.
-        return if (hinglish) romanize(text) else text
+        return JSONObject(response).getString("text")
     }
 
     private fun field(body: DataOutputStream, boundary: String, name: String, value: String) {
@@ -104,6 +121,43 @@ object Transcriber {
         body.writeBytes("Content-Type: $mime\r\n\r\n")
         file.inputStream().use { input -> input.copyTo(body) }
         body.writeBytes("\r\n")
+    }
+
+    // ------------------------------------------------ model output guards
+
+    /** MediaRecorder amplitude (0..32767) below which a clip is treated as silence. */
+    const val MIN_PEAK = 600
+
+    /** Clips shorter than roughly a third of a second of AAC are taps, not speech. */
+    const val MIN_CLIP_BYTES = 4000
+
+    /** A clip is worth transcribing only when it is long enough and loud enough;
+        anything quieter is silence, and silence only invites hallucinations. */
+    fun caughtSpeech(peak: Int, file: File): Boolean =
+        peak >= MIN_PEAK && file.length() >= MIN_CLIP_BYTES
+
+    /** True when any character comes from the Arabic/Urdu script blocks. */
+    fun hasArabicScript(text: String?): Boolean =
+        text?.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' ||
+                    it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFF' } ?: false
+
+    // Fragments that only ever appear when the model echoes its own instruction
+    // prompt back as if it were dictation, plus famous Whisper filler lines on
+    // silence. Sentences carrying them are dropped before anything is typed.
+    private val ECHO_FRAGMENTS = listOf(
+        "never use devanagari", "devanagari script", "normal english spelling",
+        "write hindi words", "hindi words in latin", "roman hinglish",
+        "i'm not sure what i'm saying", "i am not sure what i'm saying",
+        "thank you for watching", "thanks for watching", "subscribe to my channel",
+        "as an ai language model", "i'm sorry, but i cannot", "i am sorry, but i cannot",
+    )
+
+    /** Drop hallucinated sentences so they never reach the text field. */
+    fun stripEcho(text: String): String {
+        if (text.isBlank()) return text
+        return text.split(Regex("(?<=[.!?\u0964])\\s+"))
+            .filter { sentence -> ECHO_FRAGMENTS.none { sentence.lowercase().contains(it) } }
+            .joinToString(" ").trim()
     }
 
     // -------------------------------------------------- Devanagari -> Hinglish

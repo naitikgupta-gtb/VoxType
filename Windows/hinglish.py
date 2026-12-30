@@ -11,6 +11,7 @@ unless a matra replaces it, a virama joins the next consonant, or the word
 ends (Hindi drops the final vowel in speech).
 """
 
+import re
 import unicodedata
 
 # Consonants carry a short "a" unless a matra, a virama or the word end takes it.
@@ -196,3 +197,57 @@ def _delete_schwa(word, i, ch, just_deleted):
         return False
     nxt2 = word[i + 2:i + 3]
     return nxt2 in MATRAS or (nxt2 in CONSONANTS and nxt2 not in HARD_NEXT)
+
+
+# ------------------------------------------------------ model output guards
+
+# Two ways speech models answer badly on short or quiet clips: they mishear
+# Hindi as Urdu and reply in the Arabic-based script, or they hallucinate —
+# repeating the instruction prompt back or emitting famous filler lines.
+# Both are caught before anything reaches the page.
+
+ARABIC_BLOCKS = (("\u0600", "\u06ff"), ("\u0750", "\u077f"),
+                 ("\ufb50", "\ufdff"), ("\ufe70", "\ufeff"))
+
+# Fragments that only ever come from Voxtype's own speech-model prompt being
+# echoed back as if it were dictation.
+PROMPT_ECHOES = (
+    "never use devanagari",
+    "devanagari script",
+    "normal english spelling",
+    "write hindi words",
+    "hindi words in latin",
+    "roman hinglish",
+    "i'm not sure what i'm saying",
+    "i am not sure what i'm saying",
+)
+
+# Famous Whisper filler lines on silence.
+HALLUCINATIONS = (
+    "thank you for watching",
+    "thanks for watching",
+    "subscribe to my channel",
+    "as an ai language model",
+    "i'm sorry, but i cannot",
+    "i am sorry, but i cannot",
+)
+
+
+def has_arabic_script(text):
+    """True when any character comes from the Arabic/Urdu script blocks."""
+    return any(any(lo <= ch <= hi for lo, hi in ARABIC_BLOCKS) for ch in (text or ""))
+
+
+def strip_model_echo(text):
+    """Drop hallucinated sentences: echoed instructions and famous filler lines."""
+    if not text:
+        return text
+    kept = []
+    for sentence in re.split(r"(?<=[.!?\u0964])\s+", text):
+        low = sentence.lower()
+        if any(phrase in low for phrase in PROMPT_ECHOES):
+            continue
+        if any(phrase in low for phrase in HALLUCINATIONS):
+            continue
+        kept.append(sentence)
+    return " ".join(kept).strip()

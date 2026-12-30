@@ -11,8 +11,8 @@ android {
         applicationId = "dev.voxtype.mobile"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.2"
+        versionCode = 3
+        versionName = "1.2.1"
     }
 
     compileOptions {

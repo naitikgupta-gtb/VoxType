@@ -100,9 +100,11 @@ ROMAN_PROMPT = """Write only in Latin letters. When Hindi or mixed Hindi and Eng
 
 # Short version fed to the speech model as its "prompt" bias, so the raw
 # transcript already arrives in Roman letters and even a cleanup failure
-# never types Devanagari. Whisper imitates the style of this text.
-ROMAN_WHISPER = ("Write Hindi words in Roman letters, like 'kal milte hain', and keep English words "
-                 "in normal English spelling. Never use Devanagari script.")
+# never types Devanagari. Whisper imitates the style of this text — and
+# echoes long prompts back on quiet clips, so it stays short and never
+# says "never".
+ROMAN_WHISPER = ("Transcript style: Roman Hinglish — Hindi words in Latin letters "
+                 "like 'kal milte hain', English words in English spelling.")
 
 ASSISTANT_PROMPT = """You carry out one spoken request made to Voxtype, a writing tool. Reply with JSON only, in one of these forms:
 {"action":"write","text":"..."}

@@ -131,12 +131,20 @@ class MainActivity : Activity() {
         record.text = getString(R.string.record)
         val media = recorder
         recorder = null
+        var peak = 0
         try {
+            peak = media?.maxAmplitude ?: 0
             media?.stop()
         } catch (_: Exception) {
             // stop() throws when nothing was captured; the file is unusable either way.
         } finally {
             media?.release()
+        }
+        if (!Transcriber.caughtSpeech(peak, clip)) {
+            // Silence in, garbage out: a quiet clip only produces hallucinated
+            // text, so say so instead of typing nonsense.
+            status.text = getString(R.string.no_speech)
+            return
         }
         status.text = getString(R.string.transcribing)
         val key = currentKey()

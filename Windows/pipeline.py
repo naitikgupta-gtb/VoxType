@@ -54,12 +54,21 @@ def speech_to_text(audio, settings, key, previous=""):
     if settings.roman_script and not settings.transcription_language:
         # Bias the speech model itself so the raw transcript already arrives
         # as Hinglish; even a cleanup failure then never types Devanagari.
-        hint = " ".join((hint + ". " + ROMAN_WHISPER).split())
+        # A long prompt invites the model to echo it back, so keep it short.
+        hint = (" ".join((hint + ". " + ROMAN_WHISPER).split()))[-400:]
     text = transcribe(audio, key, settings.transcription_url, settings.transcription_model,
                       settings.transcription_language, hint)
+    text = hinglish.strip_model_echo(text)
     if settings.roman_script:
         # The bias is a nudge, not a guarantee: models still answer in
         # Devanagari often enough, so every transcript is rewritten here.
+        if not settings.transcription_language and hinglish.has_arabic_script(text):
+            # Whisper misheard Hindi as Urdu and answered in the Arabic-based
+            # script. Ask again pinned to Hindi: the Devanagari reply is spelled
+            # out reliably by the converter below.
+            text = transcribe(audio, key, settings.transcription_url, settings.transcription_model,
+                              "hi", hint)
+            text = hinglish.strip_model_echo(text)
         text = hinglish.romanize(text)
     return text
 
@@ -134,6 +143,11 @@ def process_text(raw, settings, key, snapshot, preference, apps=()):
                 cleaned = cleanup(text, key, settings.cleanup_url, model, **arguments)
                 if not edit:
                     cleaned = dictionary.apply(cleaned, settings.vocabulary)
+                    if settings.roman_script:
+                        # Cleanup models still reintroduce Devanagari now and
+                        # then; the converter is the last guard before the
+                        # text reaches the page.
+                        cleaned = hinglish.romanize(cleaned)
                 if model != settings.cleanup_model:
                     warning += "Used the fallback cleanup model. "
                 return Result(cleaned, raw, snapshot, warning, edit, settings.original_field, route, submit)

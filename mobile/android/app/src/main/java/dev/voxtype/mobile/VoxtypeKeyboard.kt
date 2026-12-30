@@ -245,12 +245,20 @@ class VoxtypeKeyboard : InputMethodService() {
         micButton.text = getString(R.string.voice_key_hold)
         val media = recorder
         recorder = null
+        var peak = 0
         try {
+            peak = media?.maxAmplitude ?: 0
             media?.stop()
         } catch (_: Exception) {
             // stop() throws when nothing was captured; the file is unusable either way.
         } finally {
             media?.release()
+        }
+        if (!Transcriber.caughtSpeech(peak, clip)) {
+            // Silence in, garbage out: a quiet clip only produces hallucinated
+            // text, so say so instead of typing nonsense.
+            status(getString(R.string.no_speech))
+            return
         }
         status(getString(R.string.transcribing))
         val key = Transcriber.apiKey(this)
