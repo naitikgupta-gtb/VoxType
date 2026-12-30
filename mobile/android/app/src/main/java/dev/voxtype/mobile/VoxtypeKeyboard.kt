@@ -28,6 +28,20 @@ class VoxtypeKeyboard : InputMethodService() {
 
     private var recorder: MediaRecorder? = null
     private var recording = false
+
+    // maxAmplitude() reports the maximum since the previous query, so a single
+    // query at the end only sees the last moment of the hold — on some devices
+    // that window reads near zero even after a full sentence. Poll while
+    // recording instead and keep the highest sample.
+    private var peakSoFar = 0
+    private val peakTick = object : Runnable {
+        override fun run() {
+            if (!recording) return
+            val sample = Transcriber.samplePeak(recorder)
+            if (sample > peakSoFar) peakSoFar = sample
+            ui.postDelayed(this, 150)
+        }
+    }
     private lateinit var clip: File
     private lateinit var micButton: Button
     private lateinit var statusLine: TextView
@@ -229,6 +243,8 @@ class VoxtypeKeyboard : InputMethodService() {
             recorder = Transcriber.newRecorder(this, clip)
             recorder?.start()
             recording = true
+            peakSoFar = 0
+            ui.post(peakTick)
             micButton.text = getString(R.string.voice_key_release)
             status(getString(R.string.listening))
         } catch (e: Exception) {
@@ -240,6 +256,7 @@ class VoxtypeKeyboard : InputMethodService() {
     }
 
     private fun stopAndInsert() {
+        ui.removeCallbacks(peakTick)
         if (!recording) return
         recording = false
         micButton.text = getString(R.string.voice_key_hold)
@@ -247,7 +264,7 @@ class VoxtypeKeyboard : InputMethodService() {
         recorder = null
         var peak = 0
         try {
-            peak = media?.maxAmplitude ?: 0
+            peak = maxOf(peakSoFar, media?.maxAmplitude ?: 0)
             media?.stop()
         } catch (_: Exception) {
             // stop() throws when nothing was captured; the file is unusable either way.
@@ -256,8 +273,10 @@ class VoxtypeKeyboard : InputMethodService() {
         }
         if (!Transcriber.caughtSpeech(peak, clip)) {
             // Silence in, garbage out: a quiet clip only produces hallucinated
-            // text, so say so instead of typing nonsense.
-            status(getString(R.string.no_speech))
+            // text, so say so instead of typing nonsense. The measured duration
+            // and peak make a wrong rejection diagnosable from a screenshot.
+            status(getString(R.string.no_speech_detail,
+                Transcriber.gateSummary(peak, clip)))
             return
         }
         status(getString(R.string.transcribing))

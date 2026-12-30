@@ -125,16 +125,49 @@ object Transcriber {
 
     // ------------------------------------------------ model output guards
 
-    /** MediaRecorder amplitude (0..32767) below which a clip is treated as silence. */
-    const val MIN_PEAK = 600
+    /** MediaRecorder amplitude (0..32767) below which a clip counts as silence.
+        Speech sampled every 150 ms peaks in the thousands; a muted or dead mic
+        never leaves zero. Deliberately well below speech level: wrongly turning
+        away a real sentence is worse than one filterable garbage transcript. */
+    const val MIN_PEAK = 300
+
+    /** AAC payload rate configured by newRecorder(): 96 kbps = 12,000 bytes/s. */
+    private const val BYTES_PER_SECOND = 12000
 
     /** Clips shorter than roughly a third of a second of AAC are taps, not speech. */
-    const val MIN_CLIP_BYTES = 4000
+    const val MIN_CLIP_BYTES = 3600
 
-    /** A clip is worth transcribing only when it is long enough and loud enough;
-        anything quieter is silence, and silence only invites hallucinations. */
+    /** A full second of speech produces this many encoded bytes. When a clip is
+        this long and the mic still reported only a faint peak, the device's
+        amplitude reporting is unreliable rather than the room being silent —
+        transcribe anyway and let the echo filters clean up if needed. */
+    private const val LONG_CLIP_BYTES = 4 * MIN_CLIP_BYTES
+
+    /** Amplitude floor for the long-clip escape hatch. */
+    private const val FAINT_PEAK = 60
+
+    /** A clip is worth transcribing when it is more than a tap and the mic
+        actually reported sound. A silent hold fails both branches; a low-gain
+        mic passes the second one instead of blocking the user. */
     fun caughtSpeech(peak: Int, file: File): Boolean =
-        peak >= MIN_PEAK && file.length() >= MIN_CLIP_BYTES
+        (peak >= MIN_PEAK && file.length() >= MIN_CLIP_BYTES) ||
+        (peak >= FAINT_PEAK && file.length() >= LONG_CLIP_BYTES)
+
+    /** One amplitude sample. maxAmplitude() reports the maximum since the
+        previous query, so callers poll this while recording and keep the
+        highest value — a single query at the end only sees the last moment. */
+    fun samplePeak(recorder: MediaRecorder?): Int =
+        try {
+            recorder?.maxAmplitude ?: 0
+        } catch (_: Exception) {
+            0
+        }
+
+    /** Gate numbers for the status line — seconds of audio and the peak — so a
+        wrong rejection can be diagnosed from a screenshot alone. */
+    fun gateSummary(peak: Int, file: File): String =
+        String.format(java.util.Locale.US, "%.1fs, peak %d",
+            file.length() / BYTES_PER_SECOND.toFloat(), peak)
 
     /** True when any character comes from the Arabic/Urdu script blocks. */
     fun hasArabicScript(text: String?): Boolean =

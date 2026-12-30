@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -28,6 +30,21 @@ class MainActivity : Activity() {
 
     private var recording = false
     private var recorder: android.media.MediaRecorder? = null
+
+    // maxAmplitude() reports the maximum since the previous query, so a single
+    // query at the end only sees the last moment of the hold — on some devices
+    // that window reads near zero even after a full sentence. Poll while
+    // recording instead and keep the highest sample.
+    private val peakPoller = Handler(Looper.getMainLooper())
+    private var peakSoFar = 0
+    private val peakTick = object : Runnable {
+        override fun run() {
+            if (!recording) return
+            val sample = Transcriber.samplePeak(recorder)
+            if (sample > peakSoFar) peakSoFar = sample
+            peakPoller.postDelayed(this, 150)
+        }
+    }
     private lateinit var clip: java.io.File
     private lateinit var prefs: SharedPreferences
 
@@ -117,6 +134,8 @@ class MainActivity : Activity() {
             media.start()
             recorder = media
             recording = true
+            peakSoFar = 0
+            peakPoller.post(peakTick)
             record.text = getString(R.string.stop)
             status.text = getString(R.string.listening)
         } catch (e: Exception) {
@@ -127,13 +146,14 @@ class MainActivity : Activity() {
     }
 
     private fun stopRecording() {
+        peakPoller.removeCallbacks(peakTick)
         recording = false
         record.text = getString(R.string.record)
         val media = recorder
         recorder = null
         var peak = 0
         try {
-            peak = media?.maxAmplitude ?: 0
+            peak = maxOf(peakSoFar, media?.maxAmplitude ?: 0)
             media?.stop()
         } catch (_: Exception) {
             // stop() throws when nothing was captured; the file is unusable either way.
@@ -142,8 +162,10 @@ class MainActivity : Activity() {
         }
         if (!Transcriber.caughtSpeech(peak, clip)) {
             // Silence in, garbage out: a quiet clip only produces hallucinated
-            // text, so say so instead of typing nonsense.
-            status.text = getString(R.string.no_speech)
+            // text, so say so instead of typing nonsense. The measured duration
+            // and peak make a wrong rejection diagnosable from a screenshot.
+            status.text = getString(R.string.no_speech_detail,
+                Transcriber.gateSummary(peak, clip))
             return
         }
         status.text = getString(R.string.transcribing)

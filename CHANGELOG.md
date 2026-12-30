@@ -2,6 +2,13 @@
 
 All notable changes to Voxtype are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-30
+
+### Fixed
+
+- **Android: real speech is no longer rejected as silence.** The 1.2.1 silence gate measured the mic level once at the end of the hold, and on several devices that single reading comes back near zero even after a full sentence — so every attempt said "Mic didn't catch any speech". The level is now sampled every 150 ms during the hold and the highest reading is kept, the silence threshold is lower, and a clip a full second long with even a faint peak still gets transcribed instead of being turned away. A silent hold is still refused, so hallucinated text on silence stays impossible.
+- **The "no speech" status now shows its numbers** (Android): when a clip is refused, the message includes the measured duration and mic peak ("Mic didn't catch any speech (1.2s, peak 5400) — …"), so a wrong rejection can be diagnosed from a screenshot.
+
 ## [1.2.1] - 2026-12-29
 
 ### Fixed

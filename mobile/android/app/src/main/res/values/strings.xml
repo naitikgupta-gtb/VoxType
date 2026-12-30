@@ -19,6 +19,7 @@
     <string name="listening">Listening…</string>
     <string name="transcribing">Transcribing…</string>
     <string name="no_speech">Mic didn\u2019t catch any speech \u2014 hold the key and talk again</string>
+    <string name="no_speech_detail">Mic didn\u2019t catch any speech (%1$s) \u2014 hold the key and talk again</string>
     <string name="done">Done</string>
     <string name="failed">Transcription failed</string>
     <string name="copy">Copy transcript</string>
