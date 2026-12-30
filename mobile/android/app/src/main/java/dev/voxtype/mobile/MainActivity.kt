@@ -151,27 +151,36 @@ class MainActivity : Activity() {
         record.text = getString(R.string.record)
         val media = recorder
         recorder = null
-        var peak = 0
+        val heldPeak = peakSoFar
         try {
-            peak = maxOf(peakSoFar, media?.maxAmplitude ?: 0)
             media?.stop()
         } catch (_: Exception) {
             // stop() throws when nothing was captured; the file is unusable either way.
         } finally {
             media?.release()
         }
+        status.text = getString(R.string.transcribing)
+        val key = currentKey()
+        val modelId = model.selectedItem.toString()
+        Thread { gateAndTranscribe(key, modelId, heldPeak) }.start()
+    }
+
+    /** The speech gate runs off the main thread because it decodes the clip:
+        MediaRecorder's amplitude reading stays 0 on some devices no matter
+        how loud the room was, so the true level comes from the audio itself. */
+    private fun gateAndTranscribe(key: String, modelId: String, heldPeak: Int) {
+        val peak = maxOf(heldPeak, Transcriber.measuredPeak(clip))
         if (!Transcriber.caughtSpeech(peak, clip)) {
             // Silence in, garbage out: a quiet clip only produces hallucinated
             // text, so say so instead of typing nonsense. The measured duration
             // and peak make a wrong rejection diagnosable from a screenshot.
-            status.text = getString(R.string.no_speech_detail,
-                Transcriber.gateSummary(peak, clip))
+            runOnUiThread {
+                status.text = getString(R.string.no_speech_detail,
+                    Transcriber.gateSummary(peak, clip))
+            }
             return
         }
-        status.text = getString(R.string.transcribing)
-        val key = currentKey()
-        val modelId = model.selectedItem.toString()
-        Thread { transcribe(key, modelId) }.start()
+        transcribe(key, modelId)
     }
 
     private fun transcribe(key: String, modelId: String) {

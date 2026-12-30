@@ -107,6 +107,13 @@ class ModelEcho(unittest.TestCase):
         self.assertEqual(hinglish.strip_model_echo("Subscribe to my channel."), "")
         self.assertEqual(hinglish.strip_model_echo(
             "As an AI language model I cannot do that. Next sentence stays."), "Next sentence stays.")
+        # The large models answer silence and short Hinglish clips with the
+        # Indonesian YouTube outro.
+        self.assertEqual(hinglish.strip_model_echo("Terima kasih telah menonton!"), "")
+        self.assertEqual(hinglish.strip_model_echo(
+            "kya kar rahe ho. Terima kasih telah menonton!"), "kya kar rahe ho.")
+        self.assertEqual(hinglish.strip_model_echo(
+            "Jangan lupa like dan subscribe!"), "")
 
     def test_keeps_normal_speech(self):
         self.assertEqual(hinglish.strip_model_echo("kal milte hain, shop there in the corner"),

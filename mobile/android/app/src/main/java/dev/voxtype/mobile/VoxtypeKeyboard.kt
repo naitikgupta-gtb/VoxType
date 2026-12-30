@@ -262,28 +262,30 @@ class VoxtypeKeyboard : InputMethodService() {
         micButton.text = getString(R.string.voice_key_hold)
         val media = recorder
         recorder = null
-        var peak = 0
+        val heldPeak = peakSoFar
         try {
-            peak = maxOf(peakSoFar, media?.maxAmplitude ?: 0)
             media?.stop()
         } catch (_: Exception) {
             // stop() throws when nothing was captured; the file is unusable either way.
         } finally {
             media?.release()
         }
-        if (!Transcriber.caughtSpeech(peak, clip)) {
-            // Silence in, garbage out: a quiet clip only produces hallucinated
-            // text, so say so instead of typing nonsense. The measured duration
-            // and peak make a wrong rejection diagnosable from a screenshot.
-            status(getString(R.string.no_speech_detail,
-                Transcriber.gateSummary(peak, clip)))
-            return
-        }
         status(getString(R.string.transcribing))
         val key = Transcriber.apiKey(this)
         val modelId = Transcriber.model(this)
         val romanize = Transcriber.hinglish(this)
         Thread {
+            // The gate decodes the clip, so it runs here: MediaRecorder's
+            // amplitude reading stays 0 on some devices no matter how loud
+            // the room was, and the file's own audio is the truth.
+            val peak = maxOf(heldPeak, Transcriber.measuredPeak(clip))
+            if (!Transcriber.caughtSpeech(peak, clip)) {
+                ui.post {
+                    status(getString(R.string.no_speech_detail,
+                        Transcriber.gateSummary(peak, clip)))
+                }
+                return@Thread
+            }
             try {
                 val text = Transcriber.upload(clip, key, modelId, romanize)
                 ui.post {

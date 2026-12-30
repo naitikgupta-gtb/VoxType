@@ -1,6 +1,9 @@
 package dev.voxtype.mobile
 
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaRecorder
 import org.json.JSONObject
 import java.io.DataOutputStream
@@ -147,15 +150,17 @@ object Transcriber {
     private const val FAINT_PEAK = 60
 
     /** A clip is worth transcribing when it is more than a tap and the mic
-        actually reported sound. A silent hold fails both branches; a low-gain
-        mic passes the second one instead of blocking the user. */
+        actually captured sound. A peak below 0 means the loudness could not
+        be measured — the length check still stands and the echo filters guard
+        the text, so unknown loudness passes rather than blocking the user. */
     fun caughtSpeech(peak: Int, file: File): Boolean =
-        (peak >= MIN_PEAK && file.length() >= MIN_CLIP_BYTES) ||
-        (peak >= FAINT_PEAK && file.length() >= LONG_CLIP_BYTES)
+        file.length() >= MIN_CLIP_BYTES &&
+        (peak < 0 || peak >= MIN_PEAK ||
+         (peak >= FAINT_PEAK && file.length() >= LONG_CLIP_BYTES))
 
     /** One amplitude sample. maxAmplitude() reports the maximum since the
         previous query, so callers poll this while recording and keep the
-        highest value — a single query at the end only sees the last moment. */
+        highest value. Only a fallback now: several devices return 0 forever. */
     fun samplePeak(recorder: MediaRecorder?): Int =
         try {
             recorder?.maxAmplitude ?: 0
@@ -163,11 +168,101 @@ object Transcriber {
             0
         }
 
+    /** Loudness of the recording, measured by decoding the clip's actual audio
+        (0..32767, the same scale as MediaRecorder.maxAmplitude). That reading
+        stays 0 on some phones no matter what is said — the file itself is the
+        only source that tells silence from speech on every device. Returns -1
+        when decoding fails, which caughtSpeech treats as "unknown". */
+    fun measuredPeak(file: File): Int {
+        val extractor = MediaExtractor()
+        val codec: MediaCodec
+        try {
+            extractor.setDataSource(file.absolutePath)
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val candidate = extractor.getTrackFormat(i)
+                if (candidate.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    trackIndex = i
+                    format = candidate
+                    break
+                }
+            }
+            if (trackIndex < 0 || format == null) {
+                extractor.release()
+                return -1
+            }
+            extractor.selectTrack(trackIndex)
+            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec.configure(format, null, null, 0)
+            codec.start()
+        } catch (_: Exception) {
+            extractor.release()
+            return -1
+        }
+        var peak = 0
+        try {
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            var stalls = 0
+            while (!outputDone && stalls < 500) {
+                if (!inputDone) {
+                    val index = codec.dequeueInputBuffer(10_000)
+                    if (index >= 0) {
+                        val buffer = codec.getInputBuffer(index)
+                        val size = buffer?.let { extractor.readSampleData(it, 0) } ?: -1
+                        if (size < 0) {
+                            codec.queueInputBuffer(index, 0, 0, 0,
+                                MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                when (val out = codec.dequeueOutputBuffer(info, 10_000)) {
+                    MediaCodec.INFO_OUTPUT_FORMAT_CHANGED, MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                        stalls += 1
+                    }
+                    else -> if (out >= 0) {
+                        stalls = 0
+                        val pcm = codec.getOutputBuffer(out)
+                        if (pcm != null) {
+                            pcm.order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            val samples = pcm.asShortBuffer()
+                            while (samples.hasRemaining()) {
+                                val loudness = Math.abs(samples.get().toInt())
+                                if (loudness > peak) peak = loudness
+                            }
+                        }
+                        codec.releaseOutputBuffer(out, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            outputDone = true
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            try { codec.stop() } catch (_: Exception) {}
+            try { codec.release() } catch (_: Exception) {}
+            extractor.release()
+            return -1
+        }
+        try { codec.stop() } catch (_: Exception) {}
+        try { codec.release() } catch (_: Exception) {}
+        extractor.release()
+        return peak
+    }
+
     /** Gate numbers for the status line — seconds of audio and the peak — so a
         wrong rejection can be diagnosed from a screenshot alone. */
-    fun gateSummary(peak: Int, file: File): String =
-        String.format(java.util.Locale.US, "%.1fs, peak %d",
-            file.length() / BYTES_PER_SECOND.toFloat(), peak)
+    fun gateSummary(peak: Int, file: File): String {
+        val loudness = if (peak < 0) "peak unknown" else "peak $peak"
+        return String.format(java.util.Locale.US, "%.1fs, %s",
+            file.length() / BYTES_PER_SECOND.toFloat(), loudness)
+    }
 
     /** True when any character comes from the Arabic/Urdu script blocks. */
     fun hasArabicScript(text: String?): Boolean =
@@ -183,6 +278,12 @@ object Transcriber {
         "i'm not sure what i'm saying", "i am not sure what i'm saying",
         "thank you for watching", "thanks for watching", "subscribe to my channel",
         "as an ai language model", "i'm sorry, but i cannot", "i am sorry, but i cannot",
+        // The large models' other favourite filler for silence and short clips
+        // is the Indonesian YouTube outro — the one that typed "Terima kasih
+        // telah menonton!" over a spoken Hinglish sentence.
+        "terima kasih telah menonton", "terima kasih sudah menonton",
+        "terima kasih menonton", "jangan lupa like dan subscribe",
+        "jangan lupa subscribe", "like and subscribe", "please like and subscribe",
     )
 
     /** Drop hallucinated sentences so they never reach the text field. */

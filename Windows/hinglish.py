@@ -230,6 +230,16 @@ HALLUCINATIONS = (
     "as an ai language model",
     "i'm sorry, but i cannot",
     "i am sorry, but i cannot",
+    # The large models' other favourite filler for silence and short clips is
+    # the Indonesian YouTube outro — the one that typed "Terima kasih telah
+    # menonton!" over a spoken Hinglish sentence.
+    "terima kasih telah menonton",
+    "terima kasih sudah menonton",
+    "terima kasih menonton",
+    "jangan lupa like dan subscribe",
+    "jangan lupa subscribe",
+    "like and subscribe",
+    "please like and subscribe",
 )
 
 

@@ -2,6 +2,13 @@
 
 All notable changes to Voxtype are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.3] - 2026-12-30
+
+### Fixed
+
+- **Android: the silence gate now reads the recording itself, not the device's level meter.** Screenshot diagnostics showed "peak 0" on a phone whose MediaRecorder never reports amplitude, however loud the room — every real sentence was being turned away as silence. Voxtype now decodes the finished clip and measures the true loudness of its audio; MediaRecorder's reading is kept only as a bonus. A genuinely silent hold is still refused, and clips whose loudness cannot be measured are transcribed on their length, guarded by the echo filters.
+- **The Indonesian YouTube outro is filtered on both platforms**: the whisper-large models fill silence and short clips with "Terima kasih telah menonton!" — Indonesian for "thanks for watching" — which typed over a spoken Hinglish sentence on Windows. That line and its variants now join the hallucination filter, so "kya kar rahe ho" is no longer answered with an Indonesian thank-you note.
+
 ## [1.2.2] - 2026-12-30
 
 ### Fixed
